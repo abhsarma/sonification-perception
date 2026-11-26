@@ -2,9 +2,6 @@
 import { TopLevelSpec } from 'erie-web';
 
 const MARKER_TONE = "hithat"
-const MARKER_LOUDNESS = 0.4;
-// length of the (possibly silent) tone between spoken values; doubles as the gap between values
-const TONE_DURATION = 0.4;
 
 const ordering = [{
     specifier: { role: 'sound', stream: { index: 0 } },
@@ -24,9 +21,8 @@ const formatValue = (y: number) => String(Math.round(y));
 export function speechPlot(sonData: Array<{index: number, y: number}>, markerIndex: Array<number>) {
     const n = sonData.length;
 
-    const SPEECH_SPEED = n < 10 ? 1.5 : 2; // < 10 if it is a value comparison task
-    const DURATION = n < 10 ? 1 : .3; // < 10 if it is a value comparison task
-    const offset = DURATION * 0.5;
+    const SPEECH_SPEED = n < 10 ? 1.5 : 3; // < 10 if it is a value comparison task
+    const DURATION = n < 10 ? .5 : .1; // < 10 if it is a value comparison task
 
     const timeDomain = [0, n - 1];
     // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
@@ -52,9 +48,9 @@ export function speechPlot(sonData: Array<{index: number, y: number}>, markerInd
             loudness: {
                 field: 'marker',
                 type: 'quantitative',
-                scale: { domain: [0, 1], range: [0, MARKER_LOUDNESS], description: 'skip' }
+                scale: { domain: [0, 1], range: [0, 0.4], description: 'skip' }
             },
-            duration: { value: TONE_DURATION }
+            duration: { value: DURATION }
         },
         ordering
     } as unknown as TopLevelSpec;
@@ -65,8 +61,11 @@ export function speechPlot(sonData: Array<{index: number, y: number}>, markerInd
 export function speechScales(domain: Array<number>) {
     const rows = domain.map((d, i) => ({ index: i, label: formatValue(d) }));
 
+    const SPEECH_SPEED = 1.5;
+    const DURATION = .5;
+
     const spec = {
-        config: { skipStartSpeech: true },
+        config: { skipStartSpeech: true, "speechRate": SPEECH_SPEED },
         data: { values: rows },
         tone: { type: MARKER_TONE, continued: false },
         encoding: {
@@ -77,7 +76,7 @@ export function speechScales(domain: Array<number>) {
             },
             speechBefore: { field: 'label', type: 'nominal' },
             loudness: { value: 0 },
-            duration: { value: TONE_DURATION }
+            duration: { value: DURATION }
         },
         ordering
     } as unknown as TopLevelSpec;
