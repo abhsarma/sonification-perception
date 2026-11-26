@@ -7,9 +7,9 @@ import AudioPlot, { Mapping } from './sonification';
 import { StimulusParams } from '../../../store/types';
 import { useNextStep } from '../../../store/hooks/useNextStep';
 
-export default function Task({parameters}: StimulusParams<{ taskid: string, mapping: Mapping, prop: number }>) {
+export default function Task({parameters}: StimulusParams<{ taskid: string, mapping: Mapping, value: number }>) {
     const trialIndex = 1;
-    const prop = parameters.prop;
+    const prop = parameters.value;
     const n = 5;
     const n_distractors = n - 2;
 

@@ -7,6 +7,7 @@ import { pitchPlot, pitchScales } from './erie/01-pitch';
 import { geigerPlot, geigerScales } from './erie/02-geiger';
 import { volumePlot, volumeScales } from './erie/03-volume';
 import { durationPlot, durationScales } from './erie/04-duration';
+import { speechPlot, speechScales } from './erie/05-speech';
 import { playGeigerTone } from "./erie/geiger";
 
 const AUDIO_PLOTS = {
@@ -14,6 +15,7 @@ const AUDIO_PLOTS = {
     tapping: geigerPlot,
     loudness: volumePlot,
     duration: durationPlot,
+    speech: speechPlot
 } as const;
 
 const AUDIO_SCALES = {
@@ -21,6 +23,7 @@ const AUDIO_SCALES = {
     tapping: geigerScales,
     loudness: volumeScales,
     duration: durationScales,
+    speech: speechScales,
 } as const;
 
 let isSequencePlaying = false;
@@ -41,12 +44,14 @@ async function createErieStream(spec: TopLevelSpec, options: ConfigInterface = {
     return stream;
 }
 
-export type Mapping = keyof typeof AUDIO_PLOTS; // "pitch" | "tapping" | "loudness" | "duration"
+export type Mapping = keyof typeof AUDIO_PLOTS; // "pitch" | "tapping" | "loudness" | "duration" | "speech"
 
-export default function AudioPlot({data, mapping, indicators, label = "Play"} : {
-    data: Array<number>, 
-    mapping: Mapping, 
-    indicators: Array<number>,
+// `indicators` holds the indices of the data points preceded by a marker sound;
+// leave it out (or pass []) to play the data without any markers
+export default function AudioPlot({data, mapping, indicators = [], label = "Play"} : {
+    data: Array<number>,
+    mapping: Mapping,
+    indicators?: Array<number>,
     label?: string
 }) {
     const streamRef = useRef<SequenceStream | null>(null);
@@ -59,17 +64,6 @@ export default function AudioPlot({data, mapping, indicators, label = "Play"} : 
     // Both overlay streams share the same time domain/range so the marker
     // stream's events line up with the corresponding bar in the data stream.
     const sonData = data.map((y, i) => ({index: i, y}));
-
-    // useEffect(() => {
-    //     return () => {
-    //         streamRef.current?.stopQueue();
-    //         // cancel erie's spoken "Stopped." (speechSynthesis)
-    //         window.speechSynthesis?.cancel();
-    //         setTimeout(() => window.speechSynthesis?.cancel(), 50);
-    //         isSequencePlaying = false;
-    //     };
-    // }, []);
-
     
     const play = async () => {
         if (isSequencePlaying) return;
@@ -85,8 +79,10 @@ export default function AudioPlot({data, mapping, indicators, label = "Play"} : 
 
             await stream.prerender(); // required for the console output
 
-            // @ts-expect-error overlays only exists on overlay queue items
-            console.log(stream.queue?.queue[0].overlays);
+            // console.log(stream.queue);
+
+            // // @ts-expect-error overlays only exists on overlay queue items
+            // console.log(stream.queue?.queue[0].overlays);
 
             await stream.playQueue();
         } finally {

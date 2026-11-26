@@ -5,8 +5,8 @@ import BarPlot from './barplot';
 import AudioPlot, { Mapping } from './sonification';
 import { StimulusParams } from '../../../store/types';
 
-export default function Task({parameters}: StimulusParams<{ taskid: string, prop: number, mapping: Mapping }>) {
-    const prop = parameters.prop
+export default function Task({parameters}: StimulusParams<{ taskid: string, value: number, mapping: Mapping }>) {
+    const prop = parameters.value
     const n = 5;
 
     const { data, indicators } = useMemo(() => {
@@ -38,9 +38,9 @@ export default function Task({parameters}: StimulusParams<{ taskid: string, prop
             <Text>
                 In the following sonification of a dataset, you will be presented with five data points, with values ranging between zero and 100. You will be asked to compare the values of two of the data points. The values that you are supposed to compare will be marked by a distinct sound before they are played. When you are ready, please play the sonification.
             </Text>
-            {/* <Center>
+            <Center>
                 <BarPlot data={data} indicators={indicators} />
-            </Center> */}
+            </Center>
             <Center>
                 <AudioPlot data={data} mapping={parameters.mapping} indicators={indicators} />
             </Center>

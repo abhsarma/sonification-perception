@@ -8,7 +8,8 @@ import { select } from 'd3-selection';
 const width = 300;
 const height = 300;
 
-export default function BarPlot({data, indicators} : {data: Array<number>, indicators: Array<number> }) {
+// `indicators` holds the indices of the bars marked with a dot; leave it out (or pass []) for no dots
+export default function BarPlot({data, indicators = []} : {data: Array<number>, indicators?: Array<number> }) {
     const d3Container = useRef(null);
 
     const margin = {left: 0, top: 20, right: 20, bottom: 20};
@@ -61,7 +62,7 @@ export default function BarPlot({data, indicators} : {data: Array<number>, indic
             .attr('cy', yScale(0) + 10)
             .attr("r", 2)
             .style('stroke', '#333');
-    }, [data, innerWidth, innerHeight]);
+    }, [data, indicators, innerWidth, innerHeight]);
 
     useEffect(() => {
         createChart();

@@ -27,24 +27,39 @@
     "studyEndAutoRedirectDelay": 10000
   },
   "factors": {
-    "mapping": ["pitch", "tapping", "loudness", "duration"],
-    "testProp": [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95],
-    "trainProp": [20, 35, 50, 70],
-    "trialCond": {
+    "testPropTrue": [10, 19, 28, 37, 46, 54, 63, 72, 81, 90],
+    "trainPropTrue": [20, 37, 52, 74],
+
+    "mapping": ["pitch", "loudness", "speech"],
+    "testProp": [19, 37, 46, 54, 72, 90],
+    "trainProp": [23, 65],
+    "trialPropCond": {
       "action": "cross",
       "factors": ["mapping", "testProp"],
-      "as": ["mapping", "prop"]
+      "as": ["mapping", "value"]
     },
-    "trainCond": {
+    "trainPropCond": {
       "action": "cross",
       "factors": ["mapping", "trainProp"],
-      "as": ["mapping", "prop"]
+      "as": ["mapping", "value"]
+    },
+    "testMean": [19, 37, 46, 54, 72, 90],
+    "trainMean": [25, 74],
+    "trialMeanCond": {
+      "action": "cross",
+      "factors": ["mapping", "testMean"],
+      "as": ["mapping", "value"]
+    },
+    "trainMeanCond": {
+      "action": "cross",
+      "factors": ["mapping", "trainMean"],
+      "as": ["mapping", "value"]
     }
   },
   "baseComponents": {
-    "test": {
+    "testProp": {
       "type": "react-component",
-      "path": "sonification/assets/trial.tsx",
+      "path": "sonification/assets/04-trialProp.tsx",
       "parameters": {
         "taskid": "test"
       },
@@ -53,19 +68,18 @@
       "response": [
         {
           "id": "test",
-          "prompt": "Please enter the ratio of the smaller value to the larger value (between 0 and 1)",
+          "prompt": "Please enter the ratio of the smaller value to the larger value (between 0 and 100)",
           "required": true,
           "type": "numerical",
           "min": 0,
-          "max": 1,
-          "location": "belowStimulus",
-          "hidden": true
+          "max": 100,
+          "location": "belowStimulus"
         }
       ]
     },
-    "training": {
+    "trainingProp": {
       "type": "react-component",
-      "path": "sonification/assets/03-training.tsx",
+      "path": "sonification/assets/03-trainingProp.tsx",
       "stylesheetPath": "sonification/assets/task.css",
       "parameters": {
         "taskid": "train"
@@ -79,6 +93,47 @@
         "max": 100
       }],
       "correctAnswer": [{"id": "trainingProp", "answer": 20, "acceptableLow": 15, "acceptableHigh": 25}], 
+      "provideFeedback": true,
+      "allowFailedTraining": true,
+      "trainingAttempts": 3,
+      "helpTextPath": "incentives-dm/assets/help.md"
+    },
+    "testMean": {
+      "type": "react-component",
+      "path": "sonification/assets/07-trialMean.tsx",
+      "parameters": {
+        "taskid": "test"
+      },
+      "stylesheetPath": "sonification/assets/task.css",
+      "helpTextPath": "sonification/assets/help.md",
+      "response": [
+        {
+          "id": "test",
+          "prompt": "Please enter the mean of the values (between 0 and 100)",
+          "required": true,
+          "type": "numerical",
+          "min": 0,
+          "max": 100,
+          "location": "belowStimulus"
+        }
+      ]
+    },
+    "trainingMean": {
+      "type": "react-component",
+      "path": "sonification/assets/06-trainingMean.tsx",
+      "stylesheetPath": "sonification/assets/task.css",
+      "parameters": {
+        "taskid": "train"
+      },
+      "response": [{
+        "id": "trainingMean",
+        "prompt": "",
+        "type": "numerical",
+        "location": "belowStimulus",
+        "min": 1,
+        "max": 100
+      }],
+      "correctAnswer": [{"id": "trainingMean", "answer": 20, "acceptableLow": 15, "acceptableHigh": 25}], 
       "provideFeedback": true,
       "allowFailedTraining": true,
       "trainingAttempts": 3,
@@ -101,84 +156,69 @@
         }
       ]
     },
-    "tutorial": {
+    "consent": {
+        "type": "markdown",
+        "path": "sonification/assets/02-consent.md",
+        "previousButton": true,
+        "previousButtonText": "Back",
+        "response": [
+            {
+                "id": "consentApproval",
+                "prompt": "By clicking on 'Yes' below, you indicate that you have understood the Information Sheet and agree to participate in this study.",
+                "type": "radio",
+                "options": ["Yes", "No"]
+            }
+        ]
+    },
+    "tutorialProp": {
       "type": "react-component",
-      "path": "sonification/assets/02-tutorial.tsx",
+      "path": "sonification/assets/02-tutorialProp.tsx",
       "stylesheetPath": "sonification/assets/task.css",
       "parameters": {
         "taskid": "test"
       },
       "response": []
-    }, 
-    "training-1": {
-        "baseComponent": "training", 
-        "parameters": {"index": 1, "prop": 0.2}, 
-        "response": [{
-            "id": "trainingProp-1",
-            "prompt": "",
-            "type": "numerical",
-            "location": "belowStimulus",
-            "min": 1,
-            "max": 100
-        }],
-        "correctAnswer": [{"id": "trainingProp-1", "answer": 20, "acceptableLow": 15, "acceptableHigh": 25}]
-    }, 
-    "training-2": {
-        "baseComponent": "training", 
-        "parameters": {"index": 2, "prop": 0.5}, 
-        "response": [{
-            "id": "trainingProp-2",
-            "prompt": "",
-            "type": "numerical",
-            "location": "belowStimulus",
-            "min": 1,
-            "max": 100
-        }],
-        "correctAnswer": [{"id": "trainingProp-2", "answer": 50, "acceptableLow": 45, "acceptableHigh": 55}]
-    }, 
-    "training-3": {
-        "baseComponent": "training", 
-        "parameters": {"index": 3, "prop": 0.6}, 
-        "response": [{
-            "id": "trainingProp-3",
-            "prompt": "",
-            "type": "numerical",
-            "location": "belowStimulus",
-            "min": 1,
-            "max": 100
-        }],
-        "correctAnswer": [{"id": "trainingProp-3", "answer": 60, "acceptableLow": 55, "acceptableHigh": 65}]
-    }, 
-    "training-4": {
-        "baseComponent": "training", 
-        "parameters": {"index": 4, "prop": 0.9}, 
-        "response": [{
-            "id": "trainingProp-4",
-            "prompt": "",
-            "type": "numerical",
-            "location": "belowStimulus",
-            "min": 1,
-            "max": 100
-        }],
-        "correctAnswer": [{"id": "trainingProp-4", "answer": 90, "acceptableLow": 85, "acceptableHigh": 95}]
+    },
+    "tutorialMean": {
+      "type": "react-component",
+      "path": "sonification/assets/05-tutorialMean.tsx",
+      "stylesheetPath": "sonification/assets/task.css",
+      "parameters": {
+        "taskid": "test"
+      },
+      "response": []
     }
   },
   "sequence": {
     "order": "fixed",
     "components": [
       "introduction",
-      "tutorial",
+      "consent",
+      "tutorialProp",
       {
         "type": "factor",
-        "id": "trainingBlock",
-        "factor": "trainCond",
-        "components": "training"
+        "id": "trainingBlockProp",
+        "factor": "trainPropCond",
+        "components": "trainingProp"
       },
       {
         "type": "factor",
         "id": "stimuliBlock",
-        "factor": "trialCond",
-        "components": "test"
+        "factor": "trialPropCond",
+        "components": "testProp"
+      },
+      "tutorialMean",
+      {
+        "type": "factor",
+        "id": "trainingBlockMean",
+        "factor": "trainMeanCond",
+        "components": "trainingMean"
+      },
+      {
+        "type": "factor",
+        "id": "stimuliBlockMean",
+        "factor": "trialMeanCond",
+        "components": "testMean"
       }
     ]
   }

@@ -6,15 +6,14 @@ const MARKER_TONE = "hithat"
 const MIN_VOLUME = 0.01;
 const MAX_VOLUME = 0.9;
 const range = [MIN_VOLUME, MAX_VOLUME];
-const TOTAL_DURATION = 2
-const offset = 0.5;
 
 export function volumePlot(sonData: Array<{index: number, y: number}>, markerIndex: Array<number>, domain: Array<number>) {
-    const timeLength = sonData.length;
+    const DURATION = sonData.length < 10 ? 1 : .3; // < 10 if it is a value comparison task
+    const offset = DURATION * 0.5;
 
     const timeDomain = [0, sonData.length - 1];
     // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
-    const timeRange = [0, sonData.length - 1].map(d => d*TOTAL_DURATION + 1);
+    const timeRange = [0, sonData.length - 1].map(d => d*DURATION + 1);
 
     // shared by both the single-stream and overlay cases, so changes only need to be made here
     const dataStream = {
@@ -24,10 +23,10 @@ export function volumePlot(sonData: Array<{index: number, y: number}>, markerInd
             time: {
                 field: 'index',
                 type: 'quantitative',
-                scale: {domain: timeDomain, range: timeRange, length: timeLength, description: 'skip'},
+                scale: {domain: timeDomain, range: timeRange, description: 'skip'},
             },
             pitch: {value: 1000},
-            duration: { value: .5 },
+            duration: { value: DURATION - offset },
             loudness: {
                 field: 'y',
                 type: 'quantitative',
@@ -42,6 +41,7 @@ export function volumePlot(sonData: Array<{index: number, y: number}>, markerInd
             }
         }
     };
+
     const config = { skipStartSpeech: true };
     const ordering = [{
         specifier: { role: 'sound', stream: { index: 0 } },
@@ -72,7 +72,7 @@ export function volumePlot(sonData: Array<{index: number, y: number}>, markerInd
                         time: {
                             field: 'index',
                             type: 'quantitative',
-                            scale: {domain: timeRange, range: timeRange, length: timeLength, description: 'skip'},
+                            scale: {domain: timeRange, range: timeRange, description: 'skip'},
                         },
                         duration: { value: 0.5 },
                         loudness: { value: 0.4 }
