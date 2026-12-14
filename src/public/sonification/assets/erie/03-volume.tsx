@@ -11,9 +11,11 @@ const range = [MIN_VOLUME, MAX_VOLUME];
 // seconds between consecutive data points
 const offset = 1;
 export const volumeStep = (n: number) => (n < 10 ? 1.5 : .3); // < 10 if it is a value comparison task
+export const offsetStep = (n: number) => (n < 10 ? 1 : .2); // < 10 if it is a value comparison task
 
 // `window` limits playback to a range of data points (default: all of them)
 export function volumePlot(sonData: Array<SonDatum>, markerIndex: Array<number>, domain: Array<number>, window?: PlayWindow) {
+    const offset = offsetStep(sonData.length);
     const DURATION = volumeStep(sonData.length) - offset;
 
     const timing = windowData(sonData, DURATION + offset, window);

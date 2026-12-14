@@ -13,11 +13,12 @@ const range = [MIN_PITCH, MAX_PITCH];
 const PITCH_EXPONENT = 1.5;
 
 // seconds between consecutive data points
-const offset = 1;
 export const pitchStep = (n: number) => (n < 10 ? 1.5 : .3); // < 10 if it is a value comparison task
+export const offsetStep = (n: number) => (n < 10 ? 1 : .2); // < 10 if it is a value comparison task
 
 // `window` limits playback to a range of data points (default: all of them)
 export function pitchPlot(sonData: Array<SonDatum>, markerIndex: Array<number>, domain: Array<number>, window?: PlayWindow) {
+    const offset = offsetStep(sonData.length);
     const DURATION = pitchStep(sonData.length) - offset;
 
     const timing = windowData(sonData, DURATION + offset, window);
