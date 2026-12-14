@@ -5,7 +5,7 @@ import BarPlot from './barplot';
 import AudioPlot, { Mapping } from './sonification';
 import { StimulusParams } from '../../../store/types';
 
-export default function Task({parameters}: StimulusParams<{ taskid: string, value: number, mapping: Mapping }>) {
+export default function Task({ parameters }: StimulusParams<{ taskid: string, value: number, mapping: Mapping }>) {
     const prop = parameters.value
     const n = 5;
 
@@ -27,10 +27,6 @@ export default function Task({parameters}: StimulusParams<{ taskid: string, valu
 
         return { data, indicators };
     }, []); // fixed per trial mount
-
-    useEffect(() => {
-        console.log(indicators, data);
-    }, [data, indicators]);
 
     return (
         <Stack style={{ width: '100%', height: '100%' }}>

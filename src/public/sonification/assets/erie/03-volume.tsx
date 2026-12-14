@@ -1,5 +1,6 @@
 // @ts-ignore
 import { TopLevelSpec } from 'erie-web';
+import { PlayWindow, SonDatum, windowData, windowMarkers } from './timing';
 
 const SCALE_TONE = "sine"
 const MARKER_TONE = "hithat"
@@ -7,26 +8,29 @@ const MIN_VOLUME = 0.01;
 const MAX_VOLUME = 0.9;
 const range = [MIN_VOLUME, MAX_VOLUME];
 
-export function volumePlot(sonData: Array<{index: number, y: number}>, markerIndex: Array<number>, domain: Array<number>) {
-    const DURATION = sonData.length < 10 ? 1 : .3; // < 10 if it is a value comparison task
-    const offset = DURATION * 0.5;
+// seconds between consecutive data points
+const offset = 1;
+export const volumeStep = (n: number) => (n < 10 ? 1.5 : .3); // < 10 if it is a value comparison task
 
-    const timeDomain = [0, sonData.length - 1];
-    // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
-    const timeRange = [0, sonData.length - 1].map(d => d*DURATION + 1);
+// `window` limits playback to a range of data points (default: all of them)
+export function volumePlot(sonData: Array<SonDatum>, markerIndex: Array<number>, domain: Array<number>, window?: PlayWindow) {
+    const DURATION = volumeStep(sonData.length) - offset;
+
+    const timing = windowData(sonData, DURATION + offset, window);
+    const markerData = windowMarkers(markerIndex, timing, offset);
 
     // shared by both the single-stream and overlay cases, so changes only need to be made here
     const dataStream = {
-        data: { values: sonData },
+        data: { values: timing.values },
         tone: {type: SCALE_TONE, continued: false},
         encoding: {
             time: {
-                field: 'index',
+                field: 't',
                 type: 'quantitative',
-                scale: {domain: timeDomain, range: timeRange, description: 'skip'},
+                scale: timing.timeScale,
             },
             pitch: {value: 1000},
-            duration: { value: DURATION - offset },
+            duration: { value: DURATION },
             loudness: {
                 field: 'y',
                 type: 'quantitative',
@@ -50,7 +54,7 @@ export function volumePlot(sonData: Array<{index: number, y: number}>, markerInd
 
     let spec: TopLevelSpec;
 
-    if (markerIndex.length === 0) {
+    if (markerData.length === 0) {
         // only one dataset is being mapped to audio, so no overlay is needed
         spec = {
             config,
@@ -58,8 +62,6 @@ export function volumePlot(sonData: Array<{index: number, y: number}>, markerInd
             ordering
         } as unknown as TopLevelSpec;
     } else {
-        const markerData = markerIndex.map(d => ({index: d * (timeRange[1] - timeRange[0])/(sonData.length - 1) + timeRange[0] - offset}));
-
         spec = {
             config,
             overlay: [
@@ -70,11 +72,11 @@ export function volumePlot(sonData: Array<{index: number, y: number}>, markerInd
                     tone: {type: MARKER_TONE, continued: false},
                     encoding: {
                         time: {
-                            field: 'index',
+                            field: 't',
                             type: 'quantitative',
-                            scale: {domain: timeRange, range: timeRange, description: 'skip'},
+                            scale: timing.timeScale,
                         },
-                        duration: { value: 0.5 },
+                        duration: { value: DURATION },
                         loudness: { value: 0.4 }
                     }
                 }
@@ -100,7 +102,6 @@ export function volumeScales(domain: Array<number>) {
                 scale: {length: 1, description: 'skip'},
             },
             pitch: {value: 1000},
-            duration: { value: .5 },
             loudness: {
                 field: 'y',
                 type: 'quantitative',

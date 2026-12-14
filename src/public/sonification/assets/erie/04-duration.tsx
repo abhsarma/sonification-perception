@@ -1,31 +1,30 @@
 // @ts-ignore
 import { TopLevelSpec } from 'erie-web';
+import { PlayWindow, SonDatum, windowData, windowMarkers } from './timing';
 
 const SCALE_TONE = "sine"
 const MARKER_TONE = "hithat"
 const MIN_DURATION = 0.1;
-const MAX_DURATION = 2.5;
+const MAX_DURATION = 2;
 const range = [MIN_DURATION, MAX_DURATION];
-// const TOTAL_DURATION = 2
-// const SOUND_DURATION = 0.5
 const offset = 0.5;
 
-export function durationPlot(sonData: Array<{index: number, y: number}>, markerIndex: Array<number>, domain: Array<number>) {
-    const timeLength = sonData.length;
+// seconds between consecutive data points: the longest tone plus a gap for the marker
+export const durationStep = () => MAX_DURATION + offset;
 
-    const timeDomain = [0, sonData.length - 1];
-    // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
-    const timeRange = [0, sonData.length - 1].map(d => d*(MAX_DURATION + offset) + 1);
+// `window` limits playback to a range of data points (default: all of them)
+export function durationPlot(sonData: Array<SonDatum>, markerIndex: Array<number>, domain: Array<number>, window?: PlayWindow) {
+    const timing = windowData(sonData, durationStep(), window);
 
     // shared by both the single-stream and overlay cases, so changes only need to be made here
     const dataStream = {
-        data: { values: sonData },
+        data: { values: timing.values },
         tone: {type: SCALE_TONE, continued: false},
         encoding: {
             time: {
-                field: 'index',
+                field: 't',
                 type: 'quantitative',
-                scale: {domain: timeDomain, range: timeRange, length: timeLength, description: 'skip'},
+                scale: timing.timeScale,
             },
             pitch: { value: 700 },
             loudness: {value: .1},
@@ -51,7 +50,9 @@ export function durationPlot(sonData: Array<{index: number, y: number}>, markerI
 
     let spec: TopLevelSpec;
 
-    if (markerIndex.length === 0) {
+    const markerData = windowMarkers(markerIndex, timing, offset);
+
+    if (markerData.length === 0) {
         // only one dataset is being mapped to audio, so no overlay is needed
         spec = {
             config,
@@ -59,8 +60,6 @@ export function durationPlot(sonData: Array<{index: number, y: number}>, markerI
             ordering
         } as unknown as TopLevelSpec;
     } else {
-        const markerData = markerIndex.map(d => ({index: d * (timeRange[1] - timeRange[0])/(sonData.length - 1) + timeRange[0] - offset}));
-
         spec = {
             config,
             overlay: [
@@ -71,9 +70,9 @@ export function durationPlot(sonData: Array<{index: number, y: number}>, markerI
                     tone: {type: MARKER_TONE, continued: false},
                     encoding: {
                         time: {
-                            field: 'index',
+                            field: 't',
                             type: 'quantitative',
-                            scale: {domain: timeRange, range: timeRange, length: timeLength, description: 'skip'},
+                            scale: timing.timeScale,
                         },
                         duration: { value: 0.5 },
                         loudness: { value: 0.4 }

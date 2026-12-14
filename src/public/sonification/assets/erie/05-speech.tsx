@@ -1,5 +1,6 @@
 // @ts-ignore
 import { TopLevelSpec } from 'erie-web';
+import { PlayWindow, SonDatum, resolveWindow } from './timing';
 
 const MARKER_TONE = "hithat"
 
@@ -17,22 +18,28 @@ const formatValue = (y: number) => String(Math.round(y));
 // row's tone. So the rows are shifted by one: row j speaks value j-1 and then plays the
 // marker for value j (silent if value j is not marked):
 //   [marker 0] -> "v0" -> [marker 1] -> "v1" -> ... -> "v(n-1)" -> [silent]
-// The empty label on row 0 is skipped by erie.
-export function speechPlot(sonData: Array<{index: number, y: number}>, markerIndex: Array<number>) {
+// The empty label on the first row is skipped by erie.
+//
+// `window` limits playback to a range of data points (default: all of them). For a window
+// [start, end] the rows are start..end+1: row `start` only plays the marker for `start`, and
+// row end+1 only speaks value `end`.
+export function speechPlot(sonData: Array<SonDatum>, markerIndex: Array<number>, _domain?: Array<number>, window?: PlayWindow) {
     const n = sonData.length;
+    const { start, end } = resolveWindow(n, window);
 
     const SPEECH_SPEED = n < 10 ? 1.5 : 3; // < 10 if it is a value comparison task
     const DURATION = n < 10 ? .5 : .1; // < 10 if it is a value comparison task
 
-    const timeDomain = [0, n - 1];
-    // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
-    const timeRange = [0, n - 1].map(d => d*DURATION + 1);
-
-    const rows = Array.from({ length: n + 1 }, (_, j) => ({
-        index: j,
-        label: j === 0 ? '' : formatValue(sonData[j - 1].y),
-        marker: j < n && markerIndex.includes(j) ? 1 : 0
-    }));
+    const rows = Array.from({ length: end - start + 2 }, (_, k) => {
+        const j = start + k;
+        return {
+            // identity time scale below, starting 1 s in like the other mappings
+            t: k * DURATION + 1,
+            label: j === start ? '' : formatValue(sonData[j - 1].y),
+            marker: j <= end && markerIndex.includes(j) ? 1 : 0
+        };
+    });
+    const maxTime = rows[rows.length - 1].t;
 
     const spec = {
         config: { skipStartSpeech: true, "speechRate": SPEECH_SPEED },
@@ -40,9 +47,9 @@ export function speechPlot(sonData: Array<{index: number, y: number}>, markerInd
         tone: { type: MARKER_TONE, continued: false },
         encoding: {
             time: {
-                field: 'index',
+                field: 't',
                 type: 'quantitative',
-                scale: {domain: timeDomain, range: timeRange, description: 'skip' },
+                scale: { domain: [0, maxTime], range: [0, maxTime], description: 'skip' },
             },
             speechBefore: { field: 'label', type: 'nominal' },
             loudness: {

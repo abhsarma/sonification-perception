@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { Group, Button, VisuallyHidden } from '@mantine/core';
+import { useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
+import { Group, Button, Slider, Stack, Text, VisuallyHidden } from '@mantine/core';
 
 // @ts-ignore
 import { compileAudioGraph, SequenceStream, TopLevelSpec, ConfigInterface } from 'erie-web';
-import { pitchPlot, pitchScales } from './erie/01-pitch';
-import { geigerPlot, geigerScales } from './erie/02-geiger';
-import { volumePlot, volumeScales } from './erie/03-volume';
-import { durationPlot, durationScales } from './erie/04-duration';
+import { pitchPlot, pitchScales, pitchStep } from './erie/01-pitch';
+import { geigerPlot, geigerScales, geigerStep } from './erie/02-geiger';
+import { volumePlot, volumeScales, volumeStep } from './erie/03-volume';
+import { durationPlot, durationScales, durationStep } from './erie/04-duration';
 import { speechPlot, speechScales } from './erie/05-speech';
 import { playGeigerTone } from "./erie/geiger";
+import { PlayWindow } from './erie/timing';
 
 const AUDIO_PLOTS = {
     pitch: pitchPlot,
@@ -26,21 +27,32 @@ const AUDIO_SCALES = {
     speech: speechScales,
 } as const;
 
-let isSequencePlaying = false;
+// Seconds between consecutive data points, used to move the slider along during playback.
+// Speech has no fixed step (speaking time varies), so it follows erie's speech events instead.
+const AUDIO_STEPS: Record<Mapping, ((n: number) => number) | null> = {
+    pitch: pitchStep,
+    tapping: geigerStep,
+    loudness: volumeStep,
+    duration: durationStep,
+    speech: null,
+};
 
-// // erie-web 1.0.3's setPlayerEvents only creates this map for the first player id
-// // it sees, so playing any later stream throws "reading 'set'". Remove once fixed upstream.
-// function ensureErieEventMap(playerId: string) {
-//     const w = window as unknown as { ErieGlobalPlayerEvents?: Record<string, Map<string, unknown>> };
-//     w.ErieGlobalPlayerEvents ??= {};
-//     w.ErieGlobalPlayerEvents[playerId] ??= new Map();
-// }
+// let isSequencePlaying = false
+
+const MIN_DATA = 0;
+const MAX_DATA = 100;
+const DOMAIN = [MIN_DATA, MAX_DATA];
+
+// the first data point plays this many seconds into a stream (see erie/timing.ts)
+const FIRST_POINT_AT = 1;
+const PROGRESS_INTERVAL_MS = 100;
+
+// Only one audio plot may play at a time; holds the stop function of the one playing.
+let stopActivePlot: (() => Promise<void>) | null = null;
 
 // Compiles a spec into a stream that is safe to pla
 async function createErieStream(spec: TopLevelSpec, options: ConfigInterface = {baseUrl: import.meta.env.BASE_URL}) {
     const stream = await compileAudioGraph(spec, options) as SequenceStream;
-    // ensureErieEventMap(stream.player_id);
-
     return stream;
 }
 
@@ -54,43 +66,142 @@ export default function AudioPlot({data, mapping, indicators = [], label = "Play
     indicators?: Array<number>,
     label?: string
 }) {
-    const streamRef = useRef<SequenceStream | null>(null);
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [status, setStatus] = useState('');
+    const n = data.length;
+    const lastIndex = Math.max(n - 1, 0);
+    const marks = useMemo(() => data.map((_, i) => ({ value: i, label: String(i + 1) })), [data]);
+    const sliderHintId = useId();
 
-    const MIN_DATA = 0;
-    const MAX_DATA = 100;
+    const streamRef = useRef<SequenceStream | null>(null);
+    // cancels the running playback; once aborted, a playback must not touch the state
+    const abortRef = useRef<AbortController | null>(null);
+    // removes the event listener of the current playback
+    const clearProgressRef = useRef<(() => void) | null>(null);
+    
+    const [status, setStatus] = useState('');
+    const [current, setCurrent] = useState(0);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [hasListened, setHasListened] = useState(false);
 
     // Both overlay streams share the same time domain/range so the marker
     // stream's events line up with the corresponding bar in the data stream.
-    const sonData = data.map((y, i) => ({index: i, y}));
-    
-    const play = async () => {
-        if (isSequencePlaying) return;
-        isSequencePlaying = true;
+    const sonData = useMemo(() => data.map((y, i) => ({index: i, y})), [data]);
+
+    // resets the slider position
+    const clearProgress = useCallback(() => {
+        clearProgressRef.current?.();
+        clearProgressRef.current = null;
+    }, []);
+
+    // Moves the slider along with the audio of points [start, end] until `signal` is aborted.
+    const trackProgress = useCallback((signal: AbortSignal, { start, end }: PlayWindow) => {
+        const step = AUDIO_STEPS[mapping];
+        const setIfCurrent = (i: number) => {
+            if (!signal.aborted) setCurrent(Math.min(i, end));
+        };
+
+        if (step === null) {
+            // speech: erie fires one speech event per spoken value (empty labels are skipped)
+            let spoken = 0;
+            const onSpeech = () => {
+                setIfCurrent(start + spoken);
+                spoken += 1;
+            };
+            document.body.addEventListener('erieOnPlaySpeech', onSpeech);
+            clearProgressRef.current = () => document.body.removeEventListener('erieOnPlaySpeech', onSpeech);
+        } else {
+            const stepSeconds = step(n);
+            const t0 = performance.now();
+            const timer = setInterval(() => {
+                const elapsed = (performance.now() - t0) / 1000 - FIRST_POINT_AT;
+                if (elapsed >= 0) setIfCurrent(start + Math.floor(elapsed / stepSeconds));
+            }, PROGRESS_INTERVAL_MS);
+            clearProgressRef.current = () => clearInterval(timer);
+        }
+    }, [mapping, n]);
+
+    // Releases everything tied to the plot's current stream without cancelling the playback or touching `isPlaying`
+    // playSpec can use it while starting a new playback.
+    const releasePlayback = useCallback(async () => {
+        clearProgress();
+        const stream = streamRef.current;
+        streamRef.current = null;
+        await stream?.stopQueue();
+        window.speechSynthesis?.cancel();
+        // erie may hand one more utterance to the browser right after the first cancel
+        setTimeout(() => window.speechSynthesis?.cancel(), 50);
+    }, [clearProgress]);
+
+    // Cancels the running playback and stops whatever this plot is playing.
+    const stopAudio = useCallback(async () => {
+        // marks the playback as cancelled and drops the cancelled controller
+        abortRef.current?.abort();
+        abortRef.current = null;
+
+        await releasePlayback();
+
+        if (stopActivePlot === stopAudio) stopActivePlot = null;
+        setIsPlaying(false);
+    }, [clearProgress]);
+
+    // Plays `spec`, interrupting anything already playing. Resolves to true if it played to the end.
+    const playSpec = useCallback(async (makeSpec: () => TopLevelSpec, span?: PlayWindow) => {
+        // Cancel the previous playback and register this one before the first await, so a call
+        // arriving while we wait below cancels this one in turn.
+        abortRef.current?.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
+        const { signal } = controller;
+
+        // Release the previous playback
+        if (stopActivePlot !== stopAudio) await stopActivePlot?.();
+        await releasePlayback();
+
+        stopActivePlot = stopAudio;        
         setIsPlaying(true);
-        setStatus('');
 
+        const stream = await createErieStream(makeSpec());
+        streamRef.current = stream;
+        const audioQueue = await stream.prerender();
+
+        if (signal.aborted) return false;
+        if (span) trackProgress(signal, span);
         try {
-            const spec = await AUDIO_PLOTS[mapping](sonData, indicators, [MIN_DATA, MAX_DATA]);
-
-            const stream = await createErieStream(spec);
-            streamRef.current = stream;
-
-            await stream.prerender(); // required for the console output
-
-            // console.log(stream.queue);
-
-            // // @ts-expect-error overlays only exists on overlay queue items
-            // console.log(stream.queue?.queue[0].overlays);
-
             await stream.playQueue();
         } finally {
-            isSequencePlaying = false;
-            setIsPlaying(false);
-            setStatus('Finished');
+            if (!signal.aborted) {
+                clearProgress();
+                streamRef.current = null;
+                abortRef.current = null;
+                if (stopActivePlot === stopAudio) stopActivePlot = null;
+                setIsPlaying(false);
+            }
+        }
+
+        return !signal.aborted;
+    }, [stopAudio, releasePlayback, trackProgress, clearProgress]);
+
+    // plays the whole stream
+    const play = async () => {
+        setCurrent(0);
+        setStatus('Playing');
+        const finished = await playWindow({ start: 0, end: lastIndex });
+        if (finished) {
+            // back to the first point, ready for exploring with the slider
+            setCurrent(0);
+            if (hasListened) {
+                setStatus('Finished');
+            } else {
+                setHasListened(true);
+                setStatus('Finished. You can now use the slider to play individual data points.');
+            }
         }
     };
+
+    const playWindow = useCallback((span: PlayWindow) => playSpec(
+        () => AUDIO_PLOTS[mapping](sonData, indicators, DOMAIN, span),
+        span,
+    ), [playSpec, mapping, sonData, indicators]);
+
 
     const playScales = async () => {
         const spec = await AUDIO_SCALES[mapping]([MIN_DATA, MAX_DATA]);
@@ -102,25 +213,42 @@ export default function AudioPlot({data, mapping, indicators = [], label = "Play
     };
 
     const stop = async () => {
-        await streamRef.current?.stopQueue();
-        window.speechSynthesis?.cancel();
-        setTimeout(() => window.speechSynthesis?.cancel(), 50);
-
-        isSequencePlaying = false;
-        setIsPlaying(false);
+        await stopAudio();
+        setStatus(`Stopped at point ${current + 1} of ${n}`);
     };
 
-    // plays the rendered WAV that tapPlot uses as its tap sample
-    const playGeigerSample = async () => {
-        playGeigerTone();
+    // plays only point i (slider moves)
+    const playPoint = (i: number) => {
+        setCurrent(i);
+        setStatus(`Point ${i + 1} of ${n}`);
+        playWindow({ start: i, end: i });
     };
 
     return (
-        <Group>
-            <Button onClick={play}>{isPlaying ? 'Playing' : 'Play'}</Button>
+        <Stack gap="lg" mb={20}>
+        <Group justify="center">
+            <Button onClick={isPlaying ? stop : play}>{isPlaying ? 'Stop' : label}</Button>
             <VisuallyHidden role="status" aria-live="polite">{status}</VisuallyHidden>
-            <Button onClick={stop} variant="default">Stop</Button>
             <Button onClick={playScales} variant="light">Play Scales</Button>
         </Group>
+        <Slider
+                min={0}
+                max={lastIndex}
+                step={1}
+                value={current}
+                // move the thumb while dragging, but only play once it is released
+                onChange={setCurrent}
+                onChangeEnd={playPoint}
+                marks={marks}
+                label={(i) => `Point ${i + 1}`}
+                thumbLabel="Data point"
+                thumbValueText={(i) => `Point ${i + 1} of ${n}`}
+                thumbProps={hasListened ? undefined : { 'aria-describedby': sliderHintId }}
+                disabled={!hasListened || n === 0}
+            />
+        <Text id={sliderHintId} size="sm" c="dimmed" style={{ visibility: hasListened ? 'hidden' : 'visible' }}>
+            Play the full sonification once to enable the slider.
+        </Text>
+        </Stack>
     );
-}
+}   

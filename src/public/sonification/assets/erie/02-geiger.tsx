@@ -1,5 +1,6 @@
 // @ts-ignore
 import { TopLevelSpec } from 'erie-web';
+import { PlayWindow, SonDatum, windowData, windowMarkers } from './timing';
 
 // const SCALE_TONE = "triangle"
 // name of the sampled instrument built from geiger.tsx's click
@@ -8,10 +9,21 @@ const MARKER_TONE = "hithat"
 const MIN_TAPS = 1;
 const MAX_TAPS = 100;
 const range = [MIN_TAPS, MAX_TAPS];
-const STEP_SECONDS = 5;
-// length of the tapping window for each value; the remaining STEP_SECONDS - TAP_SECONDS is silence
-const TAP_SECONDS = STEP_SECONDS - 1;
-const offset = 0.5;
+// tap speed = y taps per TAP_SECONDS (i.e. y / TAP_SECONDS taps per second)
+const TAP_SECONDS = 5;
+// how long each value actually taps for, at that speed.
+// Erie's `band` is the tapping duration and is independent of the speed set by `range`.
+const SOUND_SECONDS = 2;
+// silence between consecutive values; the marker sound plays in this gap
+const GAP_SECONDS = 1;
+// seconds from the start of one value to the start of the next
+const STEP_SECONDS = SOUND_SECONDS + GAP_SECONDS;
+// the marker starts this long before its value (so it fills the gap)
+const offset = GAP_SECONDS;
+// gap between taps, as a fraction of a tap's length
+const PAUSE_RATE = 0.5;
+// erie-web's default cap on a single tap's length (MAX_TAPPING_DUR)
+const ERIE_MAX_TAPPING_LENGTH = 0.3;
 
 // Erie prefixes sample URLs with the baseUrl passed to compileAudioGraph, so this is relative to
 // BASE_URL (public/). Regenerate the file with `node scripts/make-geiger-sample.mjs`.
@@ -21,41 +33,59 @@ const sampling = [{
     sample: { mono: 'audio_sample/geiger.wav' }
 }];
 
-export function geigerPlot(
-    sonData: Array<{index: number, y: number}>,
-    markerIndex: Array<number>,
-    domain: Array<number>
-) {   
-    // let sonData = [1, 10, 100, 5, 2].map((d, i) => ({index: i, y: d}));
-    console.log(sonData.map(d => d.y));
-    const timeLength = sonData.length;
+// seconds between consecutive data points
+export const geigerStep = () => STEP_SECONDS;
 
-    const timeDomain: [number, number] = [0, sonData.length - 1];
-    // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
-    const timeRange: [number, number] = [1, 1 + STEP_SECONDS * (timeLength - 1)];
+// `window` limits playback to a range of data points (default: all of them)
+export function geigerPlot(
+    sonData: Array<SonDatum>,
+    markerIndex: Array<number>,
+    domain: Array<number>,
+    window?: PlayWindow
+) {
+    // const sonData2 = [
+    //     {"index": 0, "y": 70},
+    //     {"index": 1, "y": 85},
+    //     {"index": 2, "y": 99},
+    //     {"index": 3, "y": 10},
+    //     {"index": 4, "y": 40},
+    // ]
+    // // test data for now — switch back to `sonData` here
+    const plotData = sonData;
+    const timing = windowData(plotData, geigerStep(), window);
+
+    // Erie sizes each tap from the largest value in the data it is given:
+    //   tappingUnit = band / (maxTaps + (maxTaps - 1) * pauseRate), capped at maxTappingLength,
+    //   where maxTaps = speed * band = y * SOUND_SECONDS / TAP_SECONDS.
+    // When only a subset of points is played (slider), that would make the taps longer than in
+    // the full playback, so cap it at the unit of the *full* data to keep the sounds identical.
+    const maxTaps = Math.round(Math.max(...plotData.map(d => d.y)) * SOUND_SECONDS / TAP_SECONDS);
+    const fullTappingUnit = SOUND_SECONDS / (maxTaps + (maxTaps - 1) * PAUSE_RATE);
+    const maxTappingLength = Math.min(fullTappingUnit, ERIE_MAX_TAPPING_LENGTH);
 
     // shared by both the single-stream and overlay cases, so changes only need to be made here
     const dataStream = {
-        data: { values: sonData },
+        data: { values: timing.values },
         tone: {type: 'geiger', continued: false},
         encoding: {
             time: {
-                field: 'index',
+                field: 't',
                 type: 'quantitative',
-                scale: {domain: timeDomain, range: timeRange, length: timeLength, description: 'skip'},
+                scale: timing.timeScale,
             },
-            // tapSpeed range is in taps/second and band is the tapping window (s), so
-            // #taps = speed * band; dividing the domain by the window makes #taps == y
+            // tapSpeed range is in taps/second and band is the tapping duration (s), so
+            // #taps = speed * band = y * SOUND_SECONDS / TAP_SECONDS
             tapSpeed: {
                 field: 'y',
                 type: 'quantitative',
                 scale: {
                     domain: domain,
                     range: domain.map(d => d / TAP_SECONDS),
-                    band: TAP_SECONDS,
+                    band: SOUND_SECONDS,
                     title: 'y',
                     description: 'skip',
-                    pauseRate: 0.5
+                    pauseRate: PAUSE_RATE,
+                    maxTappingLength
                 }
             }
         }
@@ -69,7 +99,9 @@ export function geigerPlot(
 
     let spec: TopLevelSpec;
 
-    if (markerIndex.length === 0) {
+    const markerData = windowMarkers(markerIndex, timing, offset);
+
+    if (markerData.length === 0) {
         // only one dataset is being mapped to audio, so no overlay is needed
         spec = {
             config,
@@ -78,8 +110,6 @@ export function geigerPlot(
             ordering
         } as unknown as TopLevelSpec;
     } else {
-        const markerData = markerIndex.map(d => ({index: d * (timeRange[1] - timeRange[0])/(sonData.length - 1) + timeRange[0] - offset}));
-
         spec = {
             config,
             overlay: [
@@ -90,9 +120,9 @@ export function geigerPlot(
                     tone: {type: MARKER_TONE, continued: false},
                     encoding: {
                         time: {
-                            field: 'index',
+                            field: 't',
                             type: 'quantitative',
-                            scale: {domain: timeRange, range: timeRange, length: timeLength, description: 'skip'},
+                            scale: timing.timeScale,
                         },
                         duration: { value: 0.5 },
                         loudness: { value: 0.4 }
@@ -132,9 +162,9 @@ export function geigerScales(domain: Array<number>) {
                 scale: {
                     domain: domain,
                     range: domain.map(d => d / TAP_SECONDS),
-                    band: TAP_SECONDS,
+                    band: SOUND_SECONDS,
                     description: 'skip',
-                    pauseRate: 0.5
+                    pauseRate: PAUSE_RATE
                 }
             }
         },

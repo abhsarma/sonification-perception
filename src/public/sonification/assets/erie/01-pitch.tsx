@@ -1,5 +1,6 @@
 // @ts-ignore
 import { TopLevelSpec } from 'erie-web';
+import { PlayWindow, SonDatum, windowData, windowMarkers } from './timing';
 
 const SCALE_TONE = "sine"
 const MARKER_TONE = "hithat"
@@ -11,25 +12,28 @@ const range = [MIN_PITCH, MAX_PITCH];
 // With erie's pow scale, f = 300 + 2700·(x/100)^PITCH_EXPONENT; Set to 1 for a linear mapping.
 const PITCH_EXPONENT = 1.5;
 
-export function pitchPlot(sonData: Array<{index: number, y: number}>, markerIndex: Array<number>, domain: Array<number>) {
-    const DURATION = sonData.length < 10 ? 1 : .3; // < 10 if it is a value comparison task
-    const offset = DURATION * 0.5;
+// seconds between consecutive data points
+const offset = 1;
+export const pitchStep = (n: number) => (n < 10 ? 1.5 : .3); // < 10 if it is a value comparison task
 
-    const timeDomain = [0, sonData.length - 1];
-    // subtracting `offset` from index 0 could lead to a time before the stream starts so push the range out
-    const timeRange = [0, sonData.length - 1].map(d => d*DURATION + 1);
+// `window` limits playback to a range of data points (default: all of them)
+export function pitchPlot(sonData: Array<SonDatum>, markerIndex: Array<number>, domain: Array<number>, window?: PlayWindow) {
+    const DURATION = pitchStep(sonData.length) - offset;
+
+    const timing = windowData(sonData, DURATION + offset, window);
+    const markerData = windowMarkers(markerIndex, timing, offset);
 
     // shared by both the single-stream and overlay cases, so changes only need to be made here
     const dataStream = {
-        data: { values: sonData },
+        data: { values: timing.values },
         tone: {type: SCALE_TONE, continued: false},
         encoding: {
             time: {
-                field: 'index',
+                field: 't',
                 type: 'quantitative',
-                scale: {domain: timeDomain, range: timeRange, description: 'skip'},
+                scale: timing.timeScale,
             },
-            duration: { value: (DURATION - offset) },
+            duration: { value: DURATION },
             pitch: {
                 field: 'y',
                 type: 'quantitative',
@@ -54,7 +58,7 @@ export function pitchPlot(sonData: Array<{index: number, y: number}>, markerInde
 
     let spec: TopLevelSpec;
 
-    if (markerIndex.length === 0) {
+    if (markerData.length === 0) {
         // only one dataset is being mapped to audio, so no overlay is needed
         spec = {
             config,
@@ -62,8 +66,6 @@ export function pitchPlot(sonData: Array<{index: number, y: number}>, markerInde
             ordering
         } as unknown as TopLevelSpec;
     } else {
-        const markerData = markerIndex.map(d => ({index: d * (timeRange[1] - timeRange[0])/(sonData.length - 1) + timeRange[0] - offset}));
-
         spec = {
             config,
             overlay: [
@@ -74,11 +76,11 @@ export function pitchPlot(sonData: Array<{index: number, y: number}>, markerInde
                     tone: {type: MARKER_TONE, continued: false},
                     encoding: {
                         time: {
-                            field: 'index',
+                            field: 't',
                             type: 'quantitative',
-                            scale: {domain: timeRange, range: timeRange, description: 'skip'},
+                            scale: timing.timeScale,
                         },
-                        duration: { value: 0.5 },
+                        duration: { value: DURATION },
                         loudness: { value: 0.4 }
                     }
                 }

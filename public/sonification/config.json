@@ -30,9 +30,9 @@
     "testPropTrue": [10, 19, 28, 37, 46, 54, 63, 72, 81, 90],
     "trainPropTrue": [20, 37, 52, 74],
 
-    "mapping": ["pitch", "loudness", "speech"],
+    "mapping": ["pitch", "loudness", "duration", "tapping", "speech"],
     "testProp": [19, 37, 46, 54, 72, 90],
-    "trainProp": [23, 65],
+    "trainProp": [23, 37, 52, 74],
     "trialPropCond": {
       "action": "cross",
       "factors": ["mapping", "testProp"],
@@ -92,7 +92,7 @@
         "min": 1,
         "max": 100
       }],
-      "correctAnswer": [{"id": "trainingProp", "answer": 20, "acceptableLow": 15, "acceptableHigh": 25}], 
+      "correctAnswer": [{"id": "trainingProp", "answer": "{{value}}"}], 
       "provideFeedback": true,
       "allowFailedTraining": true,
       "trainingAttempts": 3,
@@ -133,7 +133,7 @@
         "min": 1,
         "max": 100
       }],
-      "correctAnswer": [{"id": "trainingMean", "answer": 20, "acceptableLow": 15, "acceptableHigh": 25}], 
+      "correctAnswer": [{"id": "trainingMean", "answer": "{{value}}"}], 
       "provideFeedback": true,
       "allowFailedTraining": true,
       "trainingAttempts": 3,

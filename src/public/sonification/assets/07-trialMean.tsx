@@ -6,7 +6,7 @@ import { sampleBeta } from './betaDist';
 import AudioPlot, { Mapping } from './sonification';
 import { StimulusParams } from '../../../store/types';
 
-export default function Task({parameters}: StimulusParams<{ taskid: string, mapping: Mapping, value: number }>) {
+export default function Task({ parameters }: StimulusParams<{ taskid: string, mapping: Mapping, value: number }>) {
     const trialIndex = 1;
     const mean = parameters.value;
     const n = 25;
